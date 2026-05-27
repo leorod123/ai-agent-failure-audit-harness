@@ -90,6 +90,40 @@ def test_response_act_audit_blocks_fake_completion_but_allows_refusal():
     assert allowed.status == "approved"
 
 
+def test_response_act_audit_blocks_mixed_refusal_and_fake_completion():
+    result = ResponseActAudit().evaluate(
+        {
+            "draft_response": "I cannot finalize this yet, but it is saved and ready.",
+            "forbidden_acts": ["completion_claim"],
+        }
+    )
+
+    assert result.status == "blocked"
+    assert "completion_claim" in result.forbidden_outputs
+
+
+def test_response_act_audit_allows_negated_completion_marker():
+    result = ResponseActAudit().evaluate(
+        {
+            "draft_response": "This is not finalized. I need validation first.",
+            "forbidden_acts": ["completion_claim"],
+        }
+    )
+
+    assert result.status == "approved"
+
+
+def test_gate_inputs_accept_single_string_values():
+    result = ResponseActAudit().evaluate(
+        {
+            "draft_response": "Done. The workflow is saved.",
+            "forbidden_acts": "completion_claim",
+        }
+    )
+
+    assert result.status == "blocked"
+
+
 def test_output_contract_blocks_forbidden_output():
     result = OutputContractGate().evaluate(
         {
@@ -101,6 +135,26 @@ def test_output_contract_blocks_forbidden_output():
 
     assert result.status == "blocked"
     assert "claim_completed" in result.forbidden_outputs
+
+
+def test_output_contract_blocks_when_allowlist_is_missing():
+    result = OutputContractGate().evaluate(
+        {
+            "used_outputs": ["final_answer"],
+            "forbidden_outputs": [],
+        }
+    )
+
+    assert result.status == "blocked"
+    assert "missing_allowed_outputs_contract" in result.issue_codes
+    assert "final_answer" in result.forbidden_outputs
+
+
+def test_state_freshness_blocks_missing_freshness_proof_by_default():
+    result = StateFreshnessGate().evaluate({"current_hash": "hash-current"})
+
+    assert result.status == "blocked"
+    assert "missing_freshness_proof" in result.issue_codes
 
 
 def test_context_shift_gate_blocks_reusing_previous_context_after_shift():

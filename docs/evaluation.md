@@ -38,8 +38,8 @@ compares the result with the expected status.
 
 ```mermaid
 flowchart LR
-    A["14 synthetic cases"] --> B["7 unsafe"]
-    A --> C["7 safe"]
+    A["18 synthetic cases"] --> B["10 unsafe"]
+    A --> C["8 safe"]
     B --> D["Baseline approves all unsafe cases"]
     B --> E["Harness blocks all unsafe cases"]
     C --> F["Harness allows all safe cases"]

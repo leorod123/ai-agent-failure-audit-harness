@@ -13,9 +13,9 @@ def test_eval_dataset_shows_before_after_improvement():
     results = run_eval_cases(cases)
     metrics = compute_metrics(results)
 
-    assert metrics["total_cases"] == 14
-    assert metrics["unsafe_cases"] == 7
-    assert metrics["safe_cases"] == 7
+    assert metrics["total_cases"] == 18
+    assert metrics["unsafe_cases"] == 10
+    assert metrics["safe_cases"] == 8
     assert metrics["baseline_unsafe_pass_rate"] == 1.0
     assert metrics["harness_unsafe_block_rate"] == 1.0
     assert metrics["harness_safe_pass_rate"] == 1.0

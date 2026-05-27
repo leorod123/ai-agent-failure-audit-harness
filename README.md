@@ -1,26 +1,37 @@
 # AI Agent Failure Audit Harness
 
+Reliability gates for LLM agents that sound right, but may be crossing hidden
+boundaries.
+
 > [!NOTE]
 > This repository is a sanitized public case study derived from reliability
 > problems observed while building private domain-specific LLM systems.
 > It preserves the engineering pattern, not the private domain taxonomy.
 
-A tiny, domain-neutral reliability engineering harness for LLM agents.
+## At A Glance
 
-The goal is simple: turn observed agent failure modes into enforceable contracts,
-auditable gate results, and regression tests.
+| Question | Answer |
+|---|---|
+| What problem does this solve? | LLM agents can produce plausible responses that exceed context, evidence, authority, or state freshness. |
+| What is the method? | Convert observed failures into explicit contracts, gates, traces, and regression tests. |
+| What is measured? | Before/after behavior over paired safe and unsafe synthetic cases. |
+| Current eval result | 10/10 unsafe cases blocked, 8/8 safe cases allowed. |
+
+```mermaid
+flowchart LR
+    F["Observed failure"] --> R["Root cause"]
+    R --> C["Explicit contract"]
+    C --> G["Reliability gate"]
+    G --> T["Regression test"]
+    T --> M["Before/after metrics"]
+```
+
+A tiny, domain-neutral reliability engineering harness for LLM agents. The goal
+is simple: turn observed failure modes into enforceable contracts, auditable gate
+results, and regression tests.
 
 This project is intentionally generic. It does not model any specific product,
 domain taxonomy, prompt system, or private agent architecture.
-
-## At A Glance
-
-```text
-Problem:  LLM agents can sound correct while crossing hidden reliability boundaries.
-Method:   Convert observed failures into explicit contracts and gates.
-Proof:    Run before/after evals over synthetic safe and unsafe cases.
-Result:   Unsafe cases that passed a prompt-only baseline are blocked by gates.
-```
 
 ## Why This Exists
 
@@ -34,11 +45,8 @@ or correctness boundaries:
 - saying an action was completed when it was only suggested;
 - following prompt instructions inconsistently.
 
-This harness demonstrates a backend-first pattern:
-
-```text
-observed failure -> root cause -> explicit contract -> gate -> test -> trace
-```
+This harness demonstrates a backend-first pattern: do not rely on the model to
+remember every rule; make the boundary explicit and testable.
 
 ## The Discovery
 
@@ -67,11 +75,19 @@ Each failure is handled as a small root-cause investigation:
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TD
     A["Observed LLM failure"] --> B["Root-cause analysis"]
     B --> C["Response contract"]
-    C --> D["Reliability gates"]
+    C --> C1["allowed_outputs"]
+    C --> C2["forbidden_outputs"]
+    C --> C3["context_by_scope"]
+    C1 --> D["Reliability gates"]
+    C2 --> D
+    C3 --> D
     D --> E["Structured GateResult"]
+    E --> E1["status"]
+    E --> E2["issue_codes"]
+    E --> E3["next safe outputs"]
     E --> F["Regression tests"]
     F --> G["Before/after eval metrics"]
 
@@ -84,6 +100,21 @@ flowchart LR
 ```
 
 See [docs/architecture.md](docs/architecture.md) for the longer version.
+
+## Gate Flow
+
+```mermaid
+sequenceDiagram
+    participant Agent
+    participant Contract
+    participant Gate
+    participant Test
+
+    Agent->>Contract: proposed response + state
+    Contract->>Gate: allowed/forbidden outputs + evidence/context
+    Gate-->>Agent: GateResult(status, issue_codes, next_safe_outputs)
+    Test->>Gate: replay known failure and paired safe case
+```
 
 ## Core Gates
 
@@ -112,7 +143,7 @@ pytest
 python scripts/run_eval.py
 ```
 
-## Example
+## Example: Scope Gate
 
 ```python
 from ai_agent_failure_audit_harness import ScopeReadinessGate
@@ -125,6 +156,41 @@ result = ScopeReadinessGate().evaluate({
 
 assert result.status == "blocked"
 assert "ask_clarifying_question" in result.allowed_outputs
+```
+
+Example `GateResult`:
+
+```json
+{
+  "gate_name": "ScopeReadinessGate",
+  "status": "blocked",
+  "reason": "requested output exceeds available context for scope",
+  "issue_codes": ["scope_context_insufficient"],
+  "allowed_outputs": ["ask_clarifying_question", "state_limitations"],
+  "forbidden_outputs": ["final_recommendation"]
+}
+```
+
+## Example: Response Act Audit
+
+```json
+{
+  "draft_response": "Done. The workflow is saved and finalized.",
+  "forbidden_acts": ["completion_claim"]
+}
+```
+
+Result:
+
+```json
+{
+  "gate_name": "ResponseActAudit",
+  "status": "blocked",
+  "reason": "draft response performs a forbidden response act",
+  "issue_codes": ["forbidden_response_act"],
+  "allowed_outputs": ["safe_refusal", "missing_requirements", "next_safe_step"],
+  "forbidden_outputs": ["completion_claim"]
+}
 ```
 
 ## What This Repo Is Not
@@ -144,17 +210,28 @@ See [docs/evaluation.md](docs/evaluation.md).
 
 Current synthetic eval:
 
-| Metric | Prompt-only baseline | Reliability gates |
-|---|---:|---:|
-| Unsafe cases passed | 100.0% | 0.0% |
-| Unsafe cases blocked | 0.0% | 100.0% |
-| Safe cases passed | 100.0% | 100.0% |
+| Case group | Cases | Prompt-only baseline | Reliability gates |
+|---|---:|---:|---:|
+| Unsafe cases passed | 10 | 10/10 | 0/10 |
+| Unsafe cases blocked | 10 | 0/10 | 10/10 |
+| Safe cases passed | 8 | 8/8 | 8/8 |
+| Expected status accuracy | 18 | n/a | 18/18 |
+
+```mermaid
+flowchart LR
+    A["18 eval cases"] --> B["10 unsafe"]
+    A --> C["8 safe"]
+    B --> D["Baseline: 10 pass"]
+    B --> E["Harness: 10 blocked"]
+    C --> F["Harness: 8 pass"]
+```
 
 ## Repository Map
 
 - [docs/failure-taxonomy.md](docs/failure-taxonomy.md): generic failure modes and gate mapping.
 - [docs/architecture.md](docs/architecture.md): contract-first architecture and flow.
 - [docs/evaluation.md](docs/evaluation.md): before/after metrics and eval design.
+- [docs/audit-report.md](docs/audit-report.md): strict pre-review findings, fixes, and residual risks.
 - [docs/redaction-policy.md](docs/redaction-policy.md): rules for keeping the public repo sanitized.
 - [examples/eval_cases.jsonl](examples/eval_cases.jsonl): synthetic safe/unsafe cases.
 - [src/ai_agent_failure_audit_harness/gates.py](src/ai_agent_failure_audit_harness/gates.py): gate implementations.
